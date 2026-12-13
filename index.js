@@ -1,109 +1,203 @@
 document.addEventListener('DOMContentLoaded', () => {
+    const $ = (selector, root = document) => root.querySelector(selector);
+    const $$ = (selector, root = document) => Array.from(root.querySelectorAll(selector));
 
-    /* ---------- Mobile nav toggle ---------- */
-    const menuToggle = document.getElementById('menuToggle');
-    const navLinks = document.getElementById('navLinks');
+    /* MOBILE NAVIGATION */
+    const menuToggle = $('#menuToggle');
+    const navLinks = $('#navLinks');
+
+    const closeMenu = () => {
+        if (!menuToggle || !navLinks) return;
+
+        navLinks.classList.remove('open');
+        menuToggle.classList.remove('open');
+        menuToggle.setAttribute('aria-expanded', 'false');
+    };
 
     if (menuToggle && navLinks) {
+        menuToggle.setAttribute('aria-expanded', 'false');
+
         menuToggle.addEventListener('click', () => {
             const isOpen = navLinks.classList.toggle('open');
+
             menuToggle.classList.toggle('open', isOpen);
             menuToggle.setAttribute('aria-expanded', String(isOpen));
         });
 
-        navLinks.querySelectorAll('a').forEach(link => {
-            link.addEventListener('click', () => {
-                navLinks.classList.remove('open');
-                menuToggle.classList.remove('open');
-                menuToggle.setAttribute('aria-expanded', 'false');
-            });
+        $$('a', navLinks).forEach(link => {
+            link.addEventListener('click', closeMenu);
+        });
+
+        document.addEventListener('keydown', event => {
+            if (event.key === 'Escape') closeMenu();
+        });
+
+        document.addEventListener('click', event => {
+            if (!navLinks.classList.contains('open')) return;
+
+            if (
+                !navLinks.contains(event.target) &&
+                !menuToggle.contains(event.target)
+            ) {
+                closeMenu();
+            }
         });
     }
 
-    /* ---------- Hero text rotator ---------- */
-    const textSets = document.querySelectorAll('.text-set');
-    const dots = document.querySelectorAll('.rotator-dots .dot');
-    let rotatorIndex = 0;
-    let rotatorTimer;
+    /* HERO TEXT ROTATOR */
+    const textSets = $$('.text-set');
+    const dots = $$('.rotator-dots .dot');
 
-    function showRotator(index) {
-        textSets.forEach((set, i) => set.classList.toggle('active', i === index));
-        dots.forEach((dot, i) => dot.classList.toggle('active', i === index));
-        rotatorIndex = index;
-    }
+    let rotatorIndex = Math.max(
+        0,
+        textSets.findIndex(set => set.classList.contains('active'))
+    );
 
-    function nextRotator() {
-        showRotator((rotatorIndex + 1) % textSets.length);
-    }
+    let rotatorTimer = null;
 
-    function startRotator() {
-        clearInterval(rotatorTimer);
-        rotatorTimer = setInterval(nextRotator, 4500);
-    }
+    const showRotator = index => {
+        if (!textSets.length) return;
+
+        rotatorIndex = (index + textSets.length) % textSets.length;
+
+        textSets.forEach((set, i) => {
+            const active = i === rotatorIndex;
+
+            set.classList.toggle('active', active);
+            set.setAttribute('aria-hidden', String(!active));
+        });
+
+        dots.forEach((dot, i) => {
+            const active = i === rotatorIndex;
+
+            dot.classList.toggle('active', active);
+            dot.setAttribute('aria-pressed', String(active));
+        });
+    };
+
+    const startRotator = () => {
+        if (rotatorTimer) {
+            window.clearInterval(rotatorTimer);
+        }
+
+        if (
+            textSets.length < 2 ||
+            window.matchMedia('(prefers-reduced-motion: reduce)').matches
+        ) {
+            return;
+        }
+
+        rotatorTimer = window.setInterval(() => {
+            showRotator(rotatorIndex + 1);
+        }, 4500);
+    };
 
     if (textSets.length) {
+        showRotator(rotatorIndex);
+
         dots.forEach(dot => {
             dot.addEventListener('click', () => {
-                showRotator(parseInt(dot.dataset.index, 10));
+                const index = Number.parseInt(dot.dataset.index, 10);
+
+                if (Number.isInteger(index)) {
+                    showRotator(index);
+                }
+
                 startRotator();
             });
         });
+
         startRotator();
     }
 
-    /* ---------- Feature tabs ---------- */
-    const tabItems = document.querySelectorAll('.tab-item');
-    const panels = document.querySelectorAll('.content-panel');
+    /* FEATURE TABS */
+    const tabItems = $$('.tab-item');
+    const panels = $$('.content-panel');
 
     tabItems.forEach(tab => {
         tab.addEventListener('click', () => {
             const targetId = tab.dataset.tab;
 
-            tabItems.forEach(t => {
-                t.classList.remove('active');
-                t.setAttribute('aria-selected', 'false');
+            if (
+                !targetId ||
+                !panels.some(panel => panel.id === targetId)
+            ) {
+                return;
+            }
+
+            tabItems.forEach(item => {
+                const active = item === tab;
+
+                item.classList.toggle('active', active);
+                item.setAttribute('aria-selected', String(active));
+                item.setAttribute('tabindex', active ? '0' : '-1');
             });
-            tab.classList.add('active');
-            tab.setAttribute('aria-selected', 'true');
 
             panels.forEach(panel => {
-                panel.classList.toggle('active', panel.id === targetId);
+                const active = panel.id === targetId;
+
+                panel.classList.toggle('active', active);
+                panel.hidden = !active;
             });
         });
     });
 
-    /* ---------- Contact form ---------- */
-    const contactForm = document.getElementById('contactForm');
-    const formStatus = document.getElementById('formStatus');
+    panels.forEach(panel => {
+        panel.hidden = !panel.classList.contains('active');
+    });
+
+    /* CONTACT FORM */
+    const contactForm = $('#contactForm');
+    const formStatus = $('#formStatus');
 
     if (contactForm) {
-        contactForm.addEventListener('submit', async (e) => {
-            e.preventDefault();
-            const submitBtn = contactForm.querySelector('.submit-btn');
+        contactForm.addEventListener('submit', async event => {
+            event.preventDefault();
+
+            const submitBtn = $('.submit-btn', contactForm);
+
+            if (!submitBtn) return;
+
             const originalText = submitBtn.textContent;
 
             submitBtn.textContent = 'Sending...';
             submitBtn.disabled = true;
-            formStatus.textContent = '';
-            formStatus.className = 'form-status';
+
+            if (formStatus) {
+                formStatus.textContent = '';
+                formStatus.className = 'form-status';
+            }
 
             try {
                 const response = await fetch(contactForm.action, {
                     method: 'POST',
                     body: new FormData(contactForm),
-                    headers: { 'Accept': 'application/json' }
+                    headers: {
+                        Accept: 'application/json'
+                    }
                 });
 
-                if (response.ok) {
-                    formStatus.textContent = "Message sent — we'll get back to you soon.";
-                    formStatus.classList.add('success');
-                    contactForm.reset();
-                } else {
-                    throw new Error('Submission failed');
+                if (!response.ok) {
+                    throw new Error(`Submission failed (${response.status})`);
                 }
-            } catch (err) {
-                formStatus.textContent = 'Something went wrong. Please try again or email us directly.';
-                formStatus.classList.add('error');
+
+                if (formStatus) {
+                    formStatus.textContent =
+                        "Message sent — we'll get back to you soon.";
+
+                    formStatus.classList.add('success');
+                }
+
+                contactForm.reset();
+
+            } catch (error) {
+                if (formStatus) {
+                    formStatus.textContent =
+                        'Something went wrong. Please try again or email us directly.';
+
+                    formStatus.classList.add('error');
+                }
+
             } finally {
                 submitBtn.textContent = originalText;
                 submitBtn.disabled = false;
@@ -111,49 +205,111 @@ document.addEventListener('DOMContentLoaded', () => {
         });
     }
 
-    /* ---------- About galleries: rotate showcase and poster ---------- */
-    function initRotatingGallery(containerId, galleryImages, fallbackText, imageAlt) {
-        const galleryContainer = document.getElementById(containerId);
+    /* ROTATING IMAGE GALLERIES */
+    function initRotatingGallery(
+        containerId,
+        galleryImages,
+        fallbackText,
+        imageAlt
+    ) {
+        const container = document.getElementById(containerId);
 
-        if (!galleryContainer) return;
+        if (!container || !galleryImages.length) return;
 
-        const shuffled = [...galleryImages].sort(() => Math.random() - 0.5);
+        container
+            .querySelectorAll('.gallery-image, .gallery-fallback')
+            .forEach(node => node.remove());
 
-        shuffled.forEach((src, index) => {
-            const img = document.createElement('img');
-            img.className = 'gallery-image';
-            img.src = src;
-            img.alt = imageAlt;
-            img.loading = 'lazy';
-            if (index === 0) img.classList.add('active');
+        const images = galleryImages.map((src, index) => {
+            const image = new Image();
 
-            img.addEventListener('error', () => img.remove());
+            image.className = 'gallery-image';
+            image.alt = imageAlt;
+            image.loading = index === 0 ? 'eager' : 'lazy';
+            image.decoding = 'async';
+            image.dataset.galleryIndex = String(index);
+            image.src = src;
 
-            galleryContainer.appendChild(img);
+            // Add fade-in effect on load
+            image.addEventListener('load', () => {
+                image.classList.add('loaded');
+            });
+
+            container.appendChild(image);
+
+            return image;
         });
 
-        setTimeout(() => {
-            const loaded = Array.from(galleryContainer.querySelectorAll('.gallery-image'));
+        let activeImages = [];
+        let current = 0;
+        let timer = null;
 
-            if (!loaded.length) {
+        const activate = index => {
+            if (!activeImages.length) return;
+
+            activeImages.forEach((image, i) => {
+                image.classList.toggle('active', i === index);
+            });
+
+            current = index;
+        };
+
+        Promise.all(
+            images.map(image => new Promise(resolve => {
+                if (image.complete) {
+                    return resolve(
+                        image.naturalWidth > 0 ? image : null
+                    );
+                }
+
+                image.addEventListener(
+                    'load',
+                    () => resolve(image),
+                    { once: true }
+                );
+
+                image.addEventListener(
+                    'error',
+                    () => resolve(null),
+                    { once: true }
+                );
+            }))
+        ).then(results => {
+            activeImages = results.filter(Boolean);
+
+            images
+                .filter(image => !activeImages.includes(image))
+                .forEach(image => image.remove());
+
+            if (!activeImages.length) {
                 const fallback = document.createElement('p');
+
                 fallback.className = 'gallery-fallback';
                 fallback.textContent = fallbackText;
-                galleryContainer.appendChild(fallback);
+
+                container.appendChild(fallback);
+
                 return;
             }
 
-            let activeIndex = loaded.findIndex(img => img.classList.contains('active'));
-            if (activeIndex === -1) activeIndex = 0;
+            activate(0);
 
-            setInterval(() => {
-                loaded[activeIndex].classList.remove('active');
-                activeIndex = (activeIndex + 1) % loaded.length;
-                loaded[activeIndex].classList.add('active');
-            }, 2600);
-        }, 300);
+            if (
+                activeImages.length > 1 &&
+                !window.matchMedia('(prefers-reduced-motion: reduce)').matches
+            ) {
+                timer = window.setInterval(() => {
+                    activate((current + 1) % activeImages.length);
+                }, 3000);
+            }
+        });
+
+        return () => {
+            if (timer) window.clearInterval(timer);
+        };
     }
 
+    /* ABOUT GALLERY */
     initRotatingGallery(
         'aboutGallery',
         [
@@ -164,34 +320,41 @@ document.addEventListener('DOMContentLoaded', () => {
             'images/gallery/step-05.png',
             'images/gallery/step-06.png'
         ],
-        'Drop photos into images/gallery/ to power this showcase.',
-        'De Ultimate Steppers gallery image'
+        'Add dance photos to images/gallery/ to power this showcase.',
+        'De Ultimate Steppers performance'
     );
 
+    /* UPDATES GALLERY */
     initRotatingGallery(
         'updateGallery',
         ['poster.jpg'],
-        'Replace poster.jpg to change this update showcase.',
+        'Add poster.jpg to update this showcase.',
         'De Ultimate Steppers update poster'
     );
 
-    /* ---------- Scroll-reveal for sections ---------- */
-    const revealTargets = document.querySelectorAll('.about-content, .feature-content, .contact-container');
-    if ('IntersectionObserver' in window) {
-        const observer = new IntersectionObserver((entries) => {
+    /* SCROLL REVEAL */
+    const revealTargets = $$(
+        '.about-content, .feature-content, .contact-container'
+    );
+
+    if (
+        'IntersectionObserver' in window &&
+        !window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    ) {
+        const observer = new IntersectionObserver(entries => {
             entries.forEach(entry => {
-                if (entry.isIntersecting) {
-                    entry.target.style.opacity = '1';
-                    entry.target.style.transform = 'translateY(0)';
-                    observer.unobserve(entry.target);
-                }
+                if (!entry.isIntersecting) return;
+
+                entry.target.classList.add('is-revealed');
+                observer.unobserve(entry.target);
             });
-        }, { threshold: 0.15 });
+        }, {
+            threshold: 0.12,
+            rootMargin: '0px 0px -30px 0px'
+        });
 
         revealTargets.forEach(target => {
-            target.style.opacity = '0';
-            target.style.transform = 'translateY(24px)';
-            target.style.transition = 'opacity 0.7s cubic-bezier(0.16,1,0.3,1), transform 0.7s cubic-bezier(0.16,1,0.3,1)';
+            target.classList.add('will-reveal');
             observer.observe(target);
         });
     }
